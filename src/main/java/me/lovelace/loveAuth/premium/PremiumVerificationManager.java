@@ -94,8 +94,26 @@ public final class PremiumVerificationManager {
         } catch (Throwable t) {
             active = false;
             handles = null;
-            plugin.getLogManager().errorKey("log.premium-verify-setup-failed", Map.of("message", String.valueOf(t.getMessage())), t);
+            if (isUnsupportedCore(t)) {
+                // The core has no vanilla/Paper network internals (Soulshale runs the socket in Rust): not a bug of ours.
+                plugin.getLogManager().warnKey("log.premium-verify-unsupported", Map.of("message", String.valueOf(t.getMessage())));
+            } else {
+                plugin.getLogManager().errorKey("log.premium-verify-setup-failed", Map.of("message", String.valueOf(t.getMessage())), t);
+            }
         }
+    }
+
+    /**
+     * True when setup failed only because the server core lacks the NMS classes, methods or netty channels the check
+     * hooks into. Such a failure is expected on non-Paper cores and must not look like a crash in the log.
+     */
+    static boolean isUnsupportedCore(Throwable t) {
+        for (Throwable c = t; c != null; c = c.getCause()) {
+            if (c instanceof ReflectiveOperationException || c instanceof LinkageError) return true;
+            if (c instanceof IllegalStateException && String.valueOf(c.getMessage()).startsWith("no bound listening channels")) return true;
+            if (c.getCause() == c) break;
+        }
+        return false;
     }
 
     private static Field findField(Class<?> clazz, String name) throws NoSuchFieldException {

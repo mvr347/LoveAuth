@@ -560,6 +560,7 @@ log:
   register-spawn-world-missing: "[LoveAuth] register-spawn.world '{world}' не найден (Bukkit.getWorld вернул null) - игрок {player} не телепортирован на спавн после регистрации. Проверьте название мира в config.yml: на Paper/Purpur 26.1+ структура хранения миров/измерений изменилась."
   premium-verify-enabled: "[LoveAuth] Проверка лицензии включена: перехват установлен на {count} слушающих каналах."
   premium-verify-setup-failed: "[LoveAuth] Не удалось настроить проверку лицензии: {message}"
+  premium-verify-unsupported: "[LoveAuth] Проверка лицензии недоступна на этом ядре сервера (нет нужных сетевых классов Paper): {message}. Вход по паролю работает как обычно."
   premium-verify-error: "[LoveAuth] Ошибка проверки лицензии для игрока {player}: {message}"
   premium-name-blocked: "[LoveAuth] Заблокирован вход под именем лицензионного игрока: {player}"
   placeholder-registered: "[LoveAuth] PlaceholderAPI expansion зарегистрирован."
