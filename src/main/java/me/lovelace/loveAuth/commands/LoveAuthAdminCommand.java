@@ -16,18 +16,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Единая административная команда плагина: {@code /loveauthadmin <subcommand>}.
- * <p>
- * Раньше эта функциональность жила под {@code /ladmin}. Та команда остаётся
- * зарегистрированной (см. {@link #onCommand}) только как редирект с коротким
- * сообщением на новое имя — так игрок/админ, набравший её по привычке, не
- * натыкается на молчание, а получает понятную подсказку.
- */
+/** Единая административная команда плагина: {@code /loveauthadmin <subcommand>}. */
 public final class LoveAuthAdminCommand implements CommandExecutor, TabCompleter {
-    /** Legacy command name kept registered purely to redirect players to /loveauthadmin. */
-    private static final String LEGACY_COMMAND_NAME = "ladmin";
-
     private final LoveAuth plugin;
 
     public LoveAuthAdminCommand(LoveAuth plugin) {
@@ -36,14 +26,6 @@ public final class LoveAuthAdminCommand implements CommandExecutor, TabCompleter
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
-        if (command.getName().equalsIgnoreCase(LEGACY_COMMAND_NAME)) {
-            // Silent on purpose: a command the sender cannot use is simply not theirs.
-            if (sender.hasPermission("loveauth.admin")) {
-                plugin.getLangManager().send(sender, "commands.admin-command-moved");
-            }
-            return true;
-        }
-
         if (!sender.hasPermission("loveauth.admin")) {
             return true;
         }
@@ -133,6 +115,10 @@ public final class LoveAuthAdminCommand implements CommandExecutor, TabCompleter
                 if (args.length < 2) { sendUsage(sender, "/loveauthadmin delete <игрок>"); return; }
                 doDeletePlayer(sender, args[1]);
             }
+            case "resetpassword", "сбросить-пароль" -> {
+                if (args.length < 2) { sendUsage(sender, "/loveauthadmin resetpassword <игрок>"); return; }
+                doResetPassword(sender, args[1]);
+            }
             case "setfirstspawn", "установитьпервыйспавн" -> {
                 if (!(sender instanceof Player player)) {
                     lang.send(sender, "general.player-only");
@@ -156,6 +142,39 @@ public final class LoveAuthAdminCommand implements CommandExecutor, TabCompleter
             }
             default -> sendHelp(sender);
         }
+    }
+
+    /**
+     * Forgotten password without losing the account: the hash is wiped and the Discord link stays, so the owner
+     * logs in through Discord and sets a new password in /loveauth account. Refused without Discord: such an
+     * account would then have no way back in (register() rejects an existing row), and anyone typing the
+     * nickname could not be told apart from the owner.
+     */
+    private void doResetPassword(CommandSender sender, String target) {
+        LangManager lang = plugin.getLangManager();
+        plugin.getDatabaseManager().findPlayerByName(target).thenAccept(record -> {
+            if (record.isEmpty()) { lang.send(sender, "general.player-not-found", Map.of("player", target)); return; }
+            DatabaseManager.PlayerRecord pr = record.get();
+            if (!pr.hasDiscord()) { lang.send(sender, "commands.admin-resetpassword-no-discord", Map.of("player", pr.username())); return; }
+            UUID uuid = pr.uuid();
+            // Order: wipe the credential first, then the sessions that rode on it; a failure between the two
+            // leaves the old session alive but no password, never the reverse.
+            plugin.getDatabaseManager().clearPassword(uuid)
+                .thenCompose(v -> plugin.getSessionManager().invalidate(uuid))
+                .thenRun(() -> {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        Player online = Bukkit.getPlayer(uuid);
+                        if (online != null) online.kick(lang.component("commands.admin-resetpassword-kick"));
+                    });
+                    lang.send(sender, "commands.admin-resetpassword-success", Map.of("player", pr.username()));
+                    plugin.getLogManager().database(uuid, "PASSWORD_RESET", "By " + sender.getName(), null);
+                })
+                .exceptionally(e -> {
+                    plugin.getLogger().warning("Password reset failed for " + uuid + ": " + e);
+                    lang.send(sender, "commands.admin-resetpassword-failed", Map.of("player", pr.username()));
+                    return null;
+                });
+        });
     }
 
     private void doDeletePlayer(CommandSender sender, String target) {
@@ -188,6 +207,7 @@ public final class LoveAuthAdminCommand implements CommandExecutor, TabCompleter
         sendAdminEntry(sender, "unblockip [ip]", "commands.admin-help-unblockip");
         sendAdminEntry(sender, "info [игрок]", "commands.admin-help-info");
         sendAdminEntry(sender, "session reset [игрок]", "commands.admin-help-session-reset");
+        sendAdminEntry(sender, "resetpassword [игрок]", "commands.admin-help-resetpassword");
         sendAdminEntry(sender, "delete [игрок]", "commands.admin-help-delete");
         sendAdminEntry(sender, "setfirstspawn", "commands.admin-help-setfirstspawn");
         sendAdminEntry(sender, "amnesty", "commands.admin-help-amnesty");
@@ -234,13 +254,12 @@ public final class LoveAuthAdminCommand implements CommandExecutor, TabCompleter
 
     @Override
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
-        if (command.getName().equalsIgnoreCase(LEGACY_COMMAND_NAME)) return List.of();
         if (!sender.hasPermission("loveauth.admin")) return List.of();
-        if (args.length == 1) return List.of("help", "reload", "unlock", "unblockip", "session", "info", "delete", "setfirstspawn", "amnesty", "visibility", "помощь", "перезагрузка", "разблокировать", "разблокироватьайпи", "сессия", "инфо", "удалить", "установитьпервыйспавн", "амнистия");
+        if (args.length == 1) return List.of("help", "reload", "unlock", "unblockip", "session", "info", "resetpassword", "delete", "setfirstspawn", "amnesty", "visibility", "помощь", "перезагрузка", "разблокировать", "разблокироватьайпи", "сессия", "инфо", "удалить", "установитьпервыйспавн", "амнистия");
         if (args.length == 2) {
             String sub = args[0].toLowerCase();
             if (sub.equals("visibility")) return null;
-            if (sub.equals("unlock") || sub.equals("info") || sub.equals("delete") || sub.equals("разблокировать") || sub.equals("инфо") || sub.equals("удалить")) return null;
+            if (sub.equals("unlock") || sub.equals("resetpassword") || sub.equals("info") || sub.equals("delete") || sub.equals("разблокировать") || sub.equals("инфо") || sub.equals("удалить")) return null;
             if (sub.equals("session") || sub.equals("сессия")) return List.of("reset", "сброс");
         }
         if (args.length == 3) {
