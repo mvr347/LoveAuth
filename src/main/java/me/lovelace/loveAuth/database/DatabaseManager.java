@@ -359,6 +359,18 @@ public final class DatabaseManager {
         });
     }
 
+    /** Wipes the password but keeps the account, the Discord link and every other setting. */
+    public CompletableFuture<Void> clearPassword(UUID uuid) {
+        return supplyAsync(() -> {
+            try (Connection connection = getConnection();
+                 PreparedStatement statement = connection.prepareStatement("UPDATE players SET password_hash = NULL, password_enabled = 0 WHERE uuid = ?")) {
+                statement.setString(1, uuid.toString());
+                statement.executeUpdate();
+            }
+            return null;
+        });
+    }
+
     public CompletableFuture<Void> setPasswordEnabled(UUID uuid, boolean enabled) {
         return supplyAsync(() -> {
             try (Connection connection = getConnection();

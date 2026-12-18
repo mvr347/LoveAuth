@@ -178,13 +178,9 @@ public final class LoveAuth extends JavaPlugin {
         getCommand("loveauth").setExecutor(cmd);
         getCommand("loveauth").setTabCompleter(cmd);
 
-        // /ladmin остаётся зарегистрированной, но только как редирект на новую
-        // единую /loveauthadmin — см. LoveAuthAdminCommand.onCommand.
         loveAuthAdminCommand = new LoveAuthAdminCommand(this);
         getCommand("loveauthadmin").setExecutor(loveAuthAdminCommand);
         getCommand("loveauthadmin").setTabCompleter(loveAuthAdminCommand);
-        getCommand("ladmin").setExecutor(loveAuthAdminCommand);
-        getCommand("ladmin").setTabCompleter(loveAuthAdminCommand);
     }
 
     public ConfigManager getConfigManager() { return configManager; }
