@@ -116,8 +116,9 @@ public final class AuthMenuLayout {
     }
 
     static String unavailableReason(Player viewer, Menu menu) {
-        if (!Bukkit.getPluginManager().isPluginEnabled("ItemsAdder")) return "ItemsAdder is not enabled";
-        if (!Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) return "PlaceholderAPI is not enabled";
+        boolean own = OwnContent.active();
+        if (!own && !Bukkit.getPluginManager().isPluginEnabled("ItemsAdder")) return "ItemsAdder is not enabled";
+        if (!own && !Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) return "PlaceholderAPI is not enabled";
         if (invisible() == null) return "ItemsAdder has no item '" + itemId(INVISIBLE_ITEM) + "'";
         if (!backgroundResolved(resolve(viewer, menu.title)))
             return "the picture in '" + menu.title + "' does not resolve (font image missing?)";
@@ -130,6 +131,7 @@ public final class AuthMenuLayout {
 
     /** The invisible item, or null when ItemsAdder does not know it. Reflection through ItemsAdder's own class loader. */
     private static ItemStack invisible() {
+        if (OwnContent.active()) return OwnContent.item(itemId(INVISIBLE_ITEM));
         Plugin itemsAdder = Bukkit.getPluginManager().getPlugin("ItemsAdder");
         if (itemsAdder == null || !itemsAdder.isEnabled()) return null;
         try {
@@ -165,6 +167,7 @@ public final class AuthMenuLayout {
     /** Resolves %img_x% through PlaceholderAPI (ItemsAdder registers them), glyph wrapped in white. */
     private static String resolve(Player viewer, String text) {
         String wrapped = text.replaceAll("%img_([a-zA-Z0-9_:]+)%", "<white>%img_$1%</white>");
+        wrapped = OwnContent.glyphs(wrapped);
         if (!Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) return wrapped;
         try {
             return PlaceholderAPI.setPlaceholders(viewer, wrapped);
